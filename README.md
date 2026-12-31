@@ -1,5 +1,3 @@
-# nabd-dishna
- منصة حجز مواعيد وحالة أطباء مركز دشنا والقرى المجاورة.  
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -16,13 +14,15 @@
       --muted: #64748b;
       --ok: #15803d;
       --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
       --off: #b91c1c;
       --off-bg: #fee2e2;
       --border: #cbd5e1;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .wrap { max-width: 820px; margin: 0 auto; }
+    .wrap { max-width: 840px; margin: 0 auto; }
     header { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
     h1 { margin: 0 0 4px; font-size: 22px; color: var(--primary); }
     .sub { margin: 0; color: var(--muted); font-size: 13px; }
@@ -33,6 +33,7 @@
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
     .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
     .ok { background: var(--ok-bg); color: var(--ok); }
+    .warn { background: var(--warn-bg); color: var(--warn); }
     .off { background: var(--off-bg); color: var(--off); }
     input, select, button { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; }
     input, select { width: 100%; background: #fff; color: var(--text); }
@@ -40,12 +41,18 @@
     button { background: var(--primary); color: #fff; border: none; font-weight: 700; cursor: pointer; }
     button.secondary { background: #e2e8f0; color: var(--text); }
     button.danger { background: var(--off); color: #fff; }
+    button.confirm { background: var(--ok); color: #fff; }
+    button.warn-btn { background: var(--warn); color: #fff; }
     .stats { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin: 10px 0; }
     .msg { padding: 10px 12px; border-radius: 10px; background: #ecfdf5; color: var(--primary-dark); font-size: 13px; margin-bottom: 10px; display: none; }
-    .bookings { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; font-size: 13px; }
+    .bookings { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; font-size: 13px; display: grid; gap: 8px; }
+    .booking-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: #f8fafc; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: none; align-items: center; justify-content: center; padding: 16px; }
     .modal-backdrop.open { display: flex; }
-    .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 420px; }
+    .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 430px; }
+    a.wa-link { display: inline-block; text-decoration: none; background: #16a34a; color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+    a.wa-outline { display: inline-block; text-decoration: none; border: 1px solid #16a34a; color: #15803d; background: #f0fdf4; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+    .closed-note { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--off-bg); color: var(--off); font-size: 13px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -76,6 +83,16 @@
       </div>
       <div class="stats" id="statsBar"></div>
     </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;">متابعة حالة حجزي</h3>
+      <div class="row" style="gap:8px;">
+        <input id="trackPhone" style="flex:1; min-width:200px;" placeholder="اكتب رقم الموبايل اللي حجزت بيه..." oninput="renderMyBookings()" />
+        <button class="secondary" onclick="renderMyBookings()">بحث</button>
+      </div>
+      <div id="myBookingsBox" class="bookings" style="display:none;"></div>
+    </div>
+
     <div id="doctorsList"></div>
   </section>
 
@@ -84,7 +101,7 @@
       <h3 style="margin-top:0;">دخول السكرتارية / الإدارة</h3>
       <div class="grid2">
         <select id="loginScope"></select>
-        <input id="loginPass" type="password" placeholder="كلمة المرور (0000 للإدارة العامة، 1234 للعيادة)" />
+        <input id="loginPass" type="password" placeholder="كلمة المرور (0000 للإدارة، أو كود العيادة)" />
       </div>
       <button style="margin-top:10px; width:100%;" onclick="login()">دخول</button>
     </div>
@@ -93,7 +110,7 @@
       <div class="card row">
         <div><strong id="panelTitle"></strong></div>
         <div class="row" style="gap:6px;">
-          <button class="secondary" onclick="resetDefaults()">استعادة الافتراضي</button>
+          <button id="resetBtn" class="secondary" style="display:none;" onclick="resetDefaults()">استعادة الافتراضي</button>
           <button class="secondary" onclick="logout()">خروج</button>
         </div>
       </div>
@@ -111,8 +128,9 @@
           </select>
           <input id="newAddr" placeholder="العنوان في دشنا" />
           <input id="newHours" placeholder="المواعيد (مثال: يومياً 5 م - 9 م)" />
+          <input id="newFee" placeholder="سعر الكشف (مثال: 150 ج)" />
           <input id="newPhone" placeholder="رقم واتساب (مثال: 201000000000)" />
-          <input id="newPass" placeholder="كلمة مرور السكرتارية (افتراضي 1234)" />
+          <input id="newPass" placeholder="كود سكرتارية العيادة (مثال: 2041)" />
         </div>
         <button style="margin-top:10px; width:100%;" onclick="addDoctor()">إضافة الطبيب</button>
       </div>
@@ -124,14 +142,14 @@
 
 <div id="bookingModal" class="modal-backdrop">
   <div class="modal">
-    <h3 id="modalTitle" style="margin-top:0;">حجز دور</h3>
+    <h3 id="modalTitle" style="margin-top:0;">طلب حجز عبر واتساب</h3>
     <div style="display:grid; gap:10px;">
       <input id="pName" placeholder="اسم المريض" />
       <input id="pPhone" placeholder="رقم الموبايل" />
       <input id="pVillage" placeholder="القرية / المنطقة (مثال: السمطا)" />
       <div class="row" style="justify-content:flex-end; gap:8px;">
         <button class="secondary" onclick="closeModal()">إلغاء</button>
-        <button onclick="confirmBooking()">تأكيد الحجز</button>
+        <button onclick="confirmBooking()">تسجيل وإرسال لواتساب</button>
       </div>
     </div>
   </div>
@@ -139,9 +157,9 @@
 
 <script>
   const DEFAULT_DOCTORS = [
-    { id: 'd1', name: 'د. محمود حسن', spec: 'باطنة', address: 'شارع المركز - دشنا', hours: 'السبت للأربعاء 5م - 9م', phone: '201000000001', pass: '1234', available: true, note: '' },
-    { id: 'd2', name: 'د. سارة عبد الله', spec: 'أطفال', address: 'أمام المحطة - دشنا', hours: 'يومياً 4م - 8م', phone: '201000000002', pass: '1234', available: true, note: '' },
-    { id: 'd3', name: 'د. كريم علي', spec: 'عظام', address: 'شارع بورسعيد - دشنا', hours: 'الأحد والخميس 6م - 10م', phone: '201000000003', pass: '1234', available: false, note: 'إجازة اليوم' }
+    { id: 'd1', name: 'د. محمود حسن', spec: 'باطنة', address: 'شارع المركز - دشنا', hours: 'السبت للأربعاء 5م - 9م', fee: '150 ج', phone: '201000000001', pass: '1111', available: true, note: '' },
+    { id: 'd2', name: 'د. سارة عبد الله', spec: 'أطفال', address: 'أمام المحطة - دشنا', hours: 'يومياً 4م - 8م', fee: '120 ج', phone: '201000000002', pass: '2222', available: true, note: '' },
+    { id: 'd3', name: 'د. كريم علي', spec: 'عظام', address: 'شارع بورسعيد - دشنا', hours: 'الأحد والخميس 6م - 10م', fee: '200 ج', phone: '201000000003', pass: '3333', available: false, note: 'إجازة اليوم' }
   ];
 
   let memoryStore = { doctors: null, bookings: null };
@@ -181,7 +199,7 @@
     const el = document.getElementById('flash');
     el.textContent = text;
     el.style.display = 'block';
-    setTimeout(() => el.style.display = 'none', 3000);
+    setTimeout(() => el.style.display = 'none', 3500);
   }
   function switchTab(tab) {
     document.getElementById('patientView').style.display = tab === 'patient' ? 'block' : 'none';
@@ -205,12 +223,16 @@
     } else {
       const doc = doctors.find(d => d.id === scope);
       if (doc && pass === (doc.pass || '1234')) sessionScope = doc.id;
-      else return flash('كلمة المرور غير صحيحة');
+      else return flash('كود الدخول غير صحيح');
     }
     document.getElementById('loginBox').style.display = 'none';
     document.getElementById('panelBox').style.display = 'block';
     document.getElementById('addDoctorCard').style.display = sessionScope === 'ALL' ? 'block' : 'none';
-    document.getElementById('panelTitle').textContent = sessionScope === 'ALL' ? 'لوحة الإدارة العامة' : 'لوحة عيادة محددة';
+    document.getElementById('resetBtn').style.display = sessionScope === 'ALL' ? 'inline-block' : 'none';
+    const doc = doctors.find(d => d.id === sessionScope);
+    document.getElementById('panelTitle').textContent = sessionScope === 'ALL'
+      ? 'لوحة الإدارة العامة'
+      : `لوحة سكرتارية ${doc ? doc.name : 'العيادة'}`;
     renderAdmin();
   }
   function logout() {
@@ -228,15 +250,16 @@
       spec: document.getElementById('newSpec').value,
       address: document.getElementById('newAddr').value.trim() || 'دشنا',
       hours: document.getElementById('newHours').value.trim() || 'حسب الجدول',
+      fee: document.getElementById('newFee').value.trim() || 'حسب الكشف',
       phone: document.getElementById('newPhone').value.trim() || '201000000000',
-      pass: document.getElementById('newPass').value.trim() || '1234',
+      pass: document.getElementById('newPass').value.trim() || String(Math.floor(1000 + Math.random() * 9000)),
       available: true,
       note: ''
     });
     saveAll();
     fillLoginScope();
-    ['newName','newAddr','newHours','newPhone','newPass'].forEach(id => document.getElementById(id).value = '');
-    flash('تمت إضافة الطبيب بنجاح');
+    ['newName','newAddr','newHours','newFee','newPhone','newPass'].forEach(id => document.getElementById(id).value = '');
+    flash('تمت إضافة الطبيب وتخصيص كود سكرتارية له');
     renderPatient();
     renderAdmin();
   }
@@ -245,10 +268,14 @@
     if (!d) return;
     d.hours = document.getElementById('hours_' + id).value.trim() || d.hours;
     d.address = document.getElementById('addr_' + id).value.trim() || d.address;
+    d.fee = document.getElementById('fee_' + id).value.trim() || d.fee;
     d.phone = document.getElementById('phone_' + id).value.trim() || d.phone;
+    const passEl = document.getElementById('pass_' + id);
+    if (passEl && passEl.value.trim()) d.pass = passEl.value.trim();
     saveAll();
-    flash('تم حفظ مواعيد وبيانات ' + d.name);
+    flash('تم حفظ بيانات ' + d.name);
     renderPatient();
+    renderAdmin();
   }
   function deleteDoctor(id) {
     doctors = doctors.filter(d => d.id !== id);
@@ -259,13 +286,31 @@
     renderPatient();
     renderAdmin();
   }
-  function toggleAvail(id) {
+  function setQuickStatus(id, mode) {
     const d = doctors.find(x => x.id === id);
     if (!d) return;
-    d.available = !d.available;
+    if (mode === 'open') {
+      d.available = true;
+      d.note = '';
+    } else if (mode === 'off') {
+      d.available = false;
+      d.note = 'إجازة اليوم';
+    } else if (mode === 'delay') {
+      d.available = true;
+      d.note = 'تأخير 30 دقيقة';
+    }
     saveAll();
+    flash('تم تحديث حالة ' + d.name);
     renderPatient();
     renderAdmin();
+  }
+  function clearDayBookings(id) {
+    bookings = bookings.filter(b => b.docId !== id);
+    saveAll();
+    flash('تم تصفير قائمة حجوزات اليوم');
+    renderPatient();
+    renderAdmin();
+    renderMyBookings();
   }
   function updateNote(id, note) {
     const d = doctors.find(x => x.id === id);
@@ -277,26 +322,95 @@
   function openBooking(id) {
     bookingDocId = id;
     const d = doctors.find(x => x.id === id);
-    document.getElementById('modalTitle').textContent = 'حجز دور عند ' + (d ? d.name : '');
+    document.getElementById('modalTitle').textContent = 'طلب حجز عند ' + (d ? d.name : '');
     document.getElementById('bookingModal').classList.add('open');
   }
   function closeModal() {
     bookingDocId = null;
     document.getElementById('bookingModal').classList.remove('open');
   }
+  function normalizePhone(p) {
+    return (p || '').replace(/\D/g, '');
+  }
+  function waUrl(phone, text) {
+    let clean = normalizePhone(phone);
+    if (clean.startsWith('01') && clean.length === 11) clean = '2' + clean;
+    return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+  }
   function confirmBooking() {
     const name = document.getElementById('pName').value.trim();
     const phone = document.getElementById('pPhone').value.trim();
     const village = document.getElementById('pVillage').value.trim();
     if (!name || !phone) return flash('اكتب الاسم ورقم الموبايل');
+    const doc = doctors.find(d => d.id === bookingDocId);
     const docBookings = bookings.filter(b => b.docId === bookingDocId);
-    bookings.push({ id: Date.now(), docId: bookingDocId, turn: docBookings.length + 1, name, phone, village });
+    const turn = docBookings.length + 1;
+    bookings.push({
+      id: Date.now(),
+      docId: bookingDocId,
+      turn,
+      name,
+      phone,
+      village,
+      status: 'pending',
+      approxTime: ''
+    });
     saveAll();
+    document.getElementById('trackPhone').value = phone;
     ['pName','pPhone','pVillage'].forEach(id => document.getElementById(id).value = '');
     closeModal();
-    flash('تم تسجيل حجزك بنجاح');
     renderPatient();
     renderAdmin();
+    renderMyBookings();
+
+    if (doc) {
+      const msg = `مرحباً، طلب حجز جديد عبر نبض دشنا:\nالطبيب: ${doc.name}\nالاسم: ${name}\nالموبايل: ${phone}\nالقرية: ${village || 'غير محدد'}\nرقم الدور المقترح: #${turn}`;
+      window.open(waUrl(doc.phone, msg), '_blank', 'noopener');
+    }
+    flash('تم تسجيل الطلب وفتح واتساب العيادة للتأكيد');
+  }
+  function setBookingStatus(bookingId, status) {
+    const b = bookings.find(x => x.id === bookingId);
+    if (!b) return;
+    const timeEl = document.getElementById('time_' + bookingId);
+    if (timeEl) b.approxTime = timeEl.value.trim();
+    b.status = status;
+    saveAll();
+    flash(status === 'confirmed' ? 'تم تأكيد الحجز' : 'تم رفض/إلغاء الحجز');
+    renderPatient();
+    renderAdmin();
+    renderMyBookings();
+  }
+  function statusBadge(status) {
+    if (status === 'confirmed') return '<span class="badge ok">مؤكد</span>';
+    if (status === 'rejected') return '<span class="badge off">مرفوض</span>';
+    return '<span class="badge warn">قيد الانتظار</span>';
+  }
+  function shareDoctorUrl(d) {
+    const text = `عيادة ${d.name} (${d.spec})\nالعنوان: ${d.address}\nالمواعيد: ${d.hours}\nسعر الكشف: ${d.fee || 'حسب الكشف'}\nالحجز عبر نبض دشنا: ${location.href}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }
+  function renderMyBookings() {
+    const q = normalizePhone(document.getElementById('trackPhone').value);
+    const box = document.getElementById('myBookingsBox');
+    if (!q) { box.style.display = 'none'; return; }
+    const mine = bookings.filter(b => normalizePhone(b.phone).includes(q));
+    box.style.display = 'grid';
+    if (!mine.length) {
+      box.innerHTML = '<div class="sub">لا توجد طلبات مسجلة بهذا الرقم على هذا الجهاز.</div>';
+      return;
+    }
+    box.innerHTML = mine.map(b => {
+      const d = doctors.find(x => x.id === b.docId);
+      return `
+        <div class="booking-item">
+          <div class="row">
+            <strong>${d ? d.name : 'عيادة'} — دور #${b.turn}</strong>
+            ${statusBadge(b.status)}
+          </div>
+          <div class="sub">المريض: ${b.name} ${b.approxTime ? '| وقت متوقع: ' + b.approxTime : ''}</div>
+        </div>`;
+    }).join('');
   }
   function renderPatient() {
     const q = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -309,20 +423,29 @@
       (!q || `${d.name} ${d.spec} ${d.address}`.toLowerCase().includes(q))
     );
     document.getElementById('doctorsList').innerHTML = list.map(d => {
-      const count = bookings.filter(b => b.docId === d.id).length;
+      const count = bookings.filter(b => b.docId === d.id && b.status !== 'rejected').length;
+      const askMsg = `مرحباً، أستفسر عن مواعيد عيادة ${d.name} عبر نبض دشنا.`;
       return `
         <div class="card">
           <div class="row">
             <div>
               <strong>${d.name}</strong> — <span style="color:var(--muted)">${d.spec}</span>
               <div class="sub">${d.address} | ${d.hours}</div>
+              <div class="sub" style="margin-top:2px;">سعر الكشف: <strong>${d.fee || 'حسب الكشف'}</strong></div>
               ${d.note ? `<div class="sub" style="color:var(--primary-dark);margin-top:4px;">تنبيه: ${d.note}</div>` : ''}
             </div>
             <span class="badge ${d.available ? 'ok' : 'off'}">${d.available ? 'متاح اليوم' : 'إجازة اليوم'}</span>
           </div>
+          ${!d.available ? `<div class="closed-note">العيادة إجازة اليوم — يمكنك الاستفسار عن أقرب موعد عبر واتساب.</div>` : ''}
           <div class="row" style="margin-top:10px;">
-            <span class="sub">الحجوزات المسجلة: ${count}</span>
-            <button ${d.available ? '' : 'disabled style="opacity:.5;cursor:not-allowed;"'} onclick="openBooking('${d.id}')">احجز دورك</button>
+            <span class="sub">الطلبات النشطة: ${count}</span>
+            <div class="row" style="gap:6px;">
+              <a class="wa-outline" target="_blank" rel="noopener" href="${shareDoctorUrl(d)}">مشاركة البطاقة</a>
+              ${d.available
+                ? `<button onclick="openBooking('${d.id}')">حجز عبر واتساب</button>`
+                : `<a class="wa-link" target="_blank" rel="noopener" href="${waUrl(d.phone, askMsg)}">استفسار واتساب</a>`
+              }
+            </div>
           </div>
         </div>`;
     }).join('') || '<div class="card sub">لا توجد نتائج مطابقة.</div>';
@@ -337,20 +460,47 @@
           <div class="row">
             <strong>${d.name} (${d.spec})</strong>
             <div class="row" style="gap:6px;">
-              <button class="secondary" onclick="toggleAvail('${d.id}')">${d.available ? 'تحويل لإجازة' : 'تحويل لمتاح'}</button>
+              <button class="confirm" onclick="setQuickStatus('${d.id}', 'open')">متاح الآن</button>
+              <button class="warn-btn" onclick="setQuickStatus('${d.id}', 'delay')">تأخير 30 دقيقة</button>
+              <button class="secondary" onclick="setQuickStatus('${d.id}', 'off')">إجازة اليوم</button>
               ${sessionScope === 'ALL' ? `<button class="danger" onclick="deleteDoctor('${d.id}')">حذف</button>` : ''}
             </div>
           </div>
           <div class="grid2" style="margin-top:8px;">
             <input id="hours_${d.id}" value="${d.hours || ''}" placeholder="المواعيد" />
             <input id="addr_${d.id}" value="${d.address || ''}" placeholder="العنوان" />
+            <input id="fee_${d.id}" value="${d.fee || ''}" placeholder="سعر الكشف" />
             <input id="phone_${d.id}" value="${d.phone || ''}" placeholder="رقم واتساب" />
+            ${sessionScope === 'ALL' ? `<input id="pass_${d.id}" value="${d.pass || '1234'}" placeholder="كود سكرتارية العيادة" />` : ''}
           </div>
-          <button class="secondary" style="margin-top:8px;" onclick="saveDoctorDetails('${d.id}')">حفظ المواعيد والبيانات</button>
-          <input style="margin-top:8px;" value="${d.note || ''}" placeholder="تنبيه لحظي للمرضى (مثال: تأخير 30 دقيقة)" onchange="updateNote('${d.id}', this.value)" />
+          <div class="row" style="margin-top:8px;">
+            <button class="secondary" onclick="saveDoctorDetails('${d.id}')">حفظ البيانات</button>
+            <button class="secondary" onclick="clearDayBookings('${d.id}')">تصفير قائمة اليوم</button>
+          </div>
+          <input style="margin-top:8px;" value="${d.note || ''}" placeholder="تنبيه لحظي للمرضى" onchange="updateNote('${d.id}', this.value)" />
           <div class="bookings">
-            <strong>الحجوزات (${docBookings.length}):</strong>
-            ${docBookings.map(b => `<div>دور #${b.turn} — ${b.name} (${b.phone}) ${b.village ? '- ' + b.village : ''}</div>`).join('') || '<div class="sub">لا يوجد حجوزات بعد.</div>'}
+            <strong>طلبات الحجز (${docBookings.length}):</strong>
+            ${docBookings.map(b => {
+              const msg = `مرحباً ${b.name}، تم تأكيد حجزك في عيادة ${d.name} (دور #${b.turn})${b.approxTime ? ' — الوقت المتوقع: ' + b.approxTime : ''}.`;
+              return `
+                <div class="booking-item">
+                  <div class="row">
+                    <strong>دور #${b.turn} — ${b.name} (${b.phone})</strong>
+                    ${statusBadge(b.status)}
+                  </div>
+                  <div class="sub" style="margin:4px 0;">${b.village ? 'القرية: ' + b.village : ''}</div>
+                  <div class="grid2" style="margin-top:6px;">
+                    <input id="time_${b.id}" value="${b.approxTime || ''}" placeholder="وقت متوقع (مثال: 7:30 م)" />
+                    <div class="row" style="gap:6px;">
+                      <button class="confirm" onclick="setBookingStatus(${b.id}, 'confirmed')">تأكيد الحجز</button>
+                      <button class="danger" onclick="setBookingStatus(${b.id}, 'rejected')">رفض</button>
+                    </div>
+                  </div>
+                  <div style="margin-top:8px;">
+                    <a class="wa-link" target="_blank" rel="noopener" href="${waUrl(b.phone, msg)}">إرسال تأكيد واتساب للمريض</a>
+                  </div>
+                </div>`;
+            }).join('') || '<div class="sub">لا يوجد طلبات حجز بعد.</div>'}
           </div>
         </div>`;
     }).join('');
