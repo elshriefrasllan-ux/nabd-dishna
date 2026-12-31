@@ -101,7 +101,8 @@
       <h3 style="margin-top:0;">دخول السكرتارية / الإدارة</h3>
       <div class="grid2">
         <select id="loginScope"></select>
-        <input id="loginPass" type="password" placeholder="كلمة المرور (0000 للإدارة، أو كود العيادة)" />
+       <input id="loginPass" type="password" placeholder="أدخل كلمة المرور أو كود العيادة" />
+
       </div>
       <button style="margin-top:10px; width:100%;" onclick="login()">دخول</button>
     </div>
