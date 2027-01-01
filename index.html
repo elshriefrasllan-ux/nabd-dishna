@@ -183,7 +183,6 @@
       <button class="primary" style="margin-top: 12px;" onclick="addEntity()">حفظ في القائمة</button>
     </section>
 
-    <!-- نافذة الحجز بالتقويم الخفيف -->
     <section id="bookingPanel" class="panel hidden" style="margin-top: 18px;">
       <h3 id="bookingTitle">حجز موعد</h3>
       <div class="row">
@@ -292,3 +291,118 @@
       btn.classList.add('active');
       renderCards();
     }
+
+    function renderCards() {
+      const grid = document.getElementById('cardsGrid');
+      const list = entities.filter((e) => currentFilter === 'all' || e.type === currentFilter);
+      grid.innerHTML = list.map((e) => `
+        <article class="card">
+          <div class="card-top">
+            <img class="avatar" src="${e.photo || DEFAULT_AVATAR}" alt="${e.name}" onerror="this.src='${DEFAULT_AVATAR}'" />
+            <div>
+              <strong>${e.name}</strong>
+              <div style="font-size:13px;color:var(--muted)">${e.spec || ''}</div>
+              <span class="badge st-${e.status}">${STATUS_LABELS[e.status] || e.status}</span>
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted)">${e.note || ''}</div>
+          <button class="primary" onclick="openBooking('${e.id}')">حجز / اختيار يوم</button>
+        </article>
+      `).join('');
+    }
+
+    function openBooking(id) {
+      selectedEntity = entities.find((e) => e.id === id);
+      if (!selectedEntity) return;
+      document.getElementById('bookingTitle').textContent = `حجز موعد — ${selectedEntity.name}`;
+      document.getElementById('bookingPanel').classList.remove('hidden');
+      initDateLimits();
+      document.getElementById('bookingPanel').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function closeBooking() {
+      document.getElementById('bookingPanel').classList.add('hidden');
+      selectedEntity = null;
+    }
+
+    function initDateLimits() {
+      const input = document.getElementById('bookingDate');
+      const today = new Date();
+      const max = new Date();
+      max.setDate(today.getDate() + 30);
+      const fmt = (d) => d.toISOString().split('T')[0];
+      input.min = fmt(today);
+      input.max = fmt(max);
+      input.value = fmt(today);
+      updateDateHint();
+    }
+
+    function setQuickDate(offsetDays) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      document.getElementById('bookingDate').value = d.toISOString().split('T')[0];
+      updateDateHint();
+    }
+
+    function updateDateHint() {
+      if (!selectedEntity) return;
+      const val = document.getElementById('bookingDate').value;
+      if (!val) return;
+      const dt = new Date(val + 'T00:00:00');
+      const dayName = dt.toLocaleDateString('ar-EG', { weekday: 'long' });
+      const working = selectedEntity.workingDays || [6, 0, 1, 2, 3];
+      const hint = document.getElementById('dateHint');
+
+      if (!working.includes(dt.getDay())) {
+        hint.textContent = `تنبيه: ${dayName} خارج المواعيد المعتادة — سيُرسل كطلب استثنائي.`;
+      } else if (selectedEntity.status === 'surgery' && val === new Date().toISOString().split('T')[0]) {
+        hint.textContent = `تنبيه: الطبيب في العمليات اليوم — يُنصح باختيار غداً أو بعده.`;
+      } else {
+        hint.textContent = `الموعد المختار: ${dayName} (${val}) — بانتظار تأكيد السكرتارية عبر واتساب.`;
+      }
+    }
+
+    function sendBookingWhatsApp() {
+      if (!selectedEntity) return;
+      const name = document.getElementById('patientName').value.trim() || 'مريض';
+      const dateVal = document.getElementById('bookingDate').value;
+      const period = document.getElementById('bookingPeriod').value;
+      const text = [
+        `مرحباً، أرغب في حجز موعد لدى: ${selectedEntity.name}`,
+        `التاريخ المطلوب: ${dateVal}`,
+        `الفترة: ${period}`,
+        `الاسم: ${name}`
+      ].join('\n');
+      window.open(`https://wa.me/${selectedEntity.phone}?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    function checkLabReceipt() {
+      const code = document.getElementById('receiptCode').value.trim().toUpperCase();
+      const res = document.getElementById('labResult');
+      if (!code) return (res.textContent = 'اكتب كود الإيصال أولاً.');
+      res.textContent = LAB_RECEIPTS[code] || 'الكود غير مسجل في النسخة التجريبية — تواصل مع المعمل للتأكيد.';
+    }
+
+    function addEntity() {
+      const name = document.getElementById('newName').value.trim();
+      if (!name) return;
+      entities.unshift({
+        id: 'e_' + Date.now(),
+        name,
+        type: document.getElementById('newType').value,
+        spec: document.getElementById('newSpec').value.trim(),
+        photo: document.getElementById('newPhoto').value.trim(),
+        phone: document.getElementById('newPhone').value.trim() || '201000000000',
+        status: document.getElementById('newStatus').value,
+        note: document.getElementById('newNote').value.trim(),
+        workingDays: [6, 0, 1, 2, 3]
+      });
+      saveEntities();
+      renderCards();
+      switchTab('entities');
+    }
+
+    renderCards();
+  </script>
+</body>
+</html>
